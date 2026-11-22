@@ -1,7 +1,7 @@
 defmodule SpectreLens.ValueBoundaryContractTest do
   use ExUnit.Case, async: true
 
-  alias Spectre.Lens.{ActionProvider, Extension}
+  alias Spectre.Lens.Extension
   alias SpectreLens.MapHelpers
   alias SpectreLens.Outline
   alias SpectreLens.Region
@@ -286,12 +286,8 @@ defmodule SpectreLens.ValueBoundaryContractTest do
     assert {:error, {:invalid_lens_stack_config, :bad}} =
              Extension.compile(__MODULE__, stack_config: :bad)
 
-    assert {:ok, default} = Extension.compile(__MODULE__, custom: true)
-    assert default == %{options: [custom: true], backend: nil, policy: nil}
+    assert {:error, {:invalid_lens_stack_config, nil}} = Extension.compile(__MODULE__, [])
     assert Extension.agent_config(config) == [lens: config]
-
-    assert [{:lens, ActionProvider, [config: ^config]}] =
-             Extension.action_providers(config)
   end
 
   test "protocol dispatch defaults and lifecycle hooks remain adapter-neutral" do

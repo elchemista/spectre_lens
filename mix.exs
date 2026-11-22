@@ -1,7 +1,7 @@
 defmodule SpectreLens.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.2.0"
   @source_url "https://github.com/elchemista/spectre_lens"
 
   def project do
@@ -70,7 +70,7 @@ defmodule SpectreLens.MixProject do
         {:spectre, path: Path.expand(path, __DIR__), only: :test, override: true}
 
       _unset ->
-        {:spectre, "~> 0.4.0", only: :test}
+        {:spectre, "~> 0.4.1", only: :test}
     end
   end
 
@@ -95,7 +95,7 @@ defmodule SpectreLens.MixProject do
       licenses: ["Apache-2.0"],
       links: %{
         "GitHub" => @source_url,
-        "Documentation" => "https://hexdocs.pm/spectre_lens/#{@version}",
+        "Documentation" => "#{@source_url}/blob/#{@version}/docs/INDEX.md",
         "Changelog" => "#{@source_url}/blob/#{@version}/CHANGELOG.md"
       },
       files: ~w(lib docs mix.exs .formatter.exs README.md CHANGELOG.md LICENSE)

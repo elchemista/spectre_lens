@@ -1,21 +1,5 @@
 defmodule Spectre.Lens.ActionProvider do
-  @moduledoc """
-  Late-bound Spectre action-provider adapter for the Lens browser boundary.
-
-  It returns ordinary maps when Spectre is absent and native Action Specs when
-  Spectre is loaded, keeping the Lens runtime dependency graph standalone.
-
-  Planner visibility is opt-in through the installation option
-  `planner_exposure: :all | [operation]`. Deterministic handlers may always
-  address the provider as `via: :lens`.
-
-  Every argument is plain JSON data, because Spectre validates Action arguments
-  against a bounded JSON-Schema subset before dispatching them. A tab is the
-  `SpectreLens.TabRef.to_map/1` projection returned by `:open`, a browser action
-  is an object such as `%{"type" => "click", "text" => "Sign in"}`, and `opts`
-  carries only the bounded keys below. The native `%SpectreLens.TabRef{}` and
-  `{:click, ref}` forms remain the contract of the `SpectreLens` API itself.
-  """
+  @moduledoc false
 
   alias SpectreLens.Tab
   alias SpectreLens.TabRef
@@ -86,7 +70,7 @@ defmodule Spectre.Lens.ActionProvider do
     with :ok <- matching_provider(action),
          :ok <- known_operation(operation),
          :ok <- authorize(config, action, ctx),
-         {:ok, runtime} <- Spectre.Lens.runtime(agent, context_opts),
+         {:ok, runtime} <- Spectre.Lens.runtime(agent, context_opts, value(ctx, :installation)),
          result <- execute_operation(operation, args, runtime, config, context_opts) do
       record(agent, operation, result)
       result

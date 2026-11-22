@@ -41,7 +41,7 @@ jobs:
         run: mix test
 
       - name: Verify published Spectre dependency
-        run: mix deps | grep -E '^\* spectre 0\.4\.[0-9]+ \(Hex package\)'
+        run: mix deps | grep -E '^\* spectre 0\.4\.1 \(Hex package\)'
 
       - name: Run Credo (non-strict)
         run: mix credo
@@ -66,6 +66,9 @@ jobs:
 
       - name: Install dependencies
         run: mix deps.get
+
+      - name: Compile Lens without Spectre
+        run: mix compile --warnings-as-errors
 
       - name: Run Dialyzer
         run: mix dialyzer

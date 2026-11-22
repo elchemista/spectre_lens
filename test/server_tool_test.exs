@@ -2,6 +2,7 @@ defmodule Spectre.Lens.ServerToolTest do
   use ExUnit.Case, async: true
 
   alias Spectre.Lens.ServerTool
+  alias Spectre.Server
   alias SpectreLens.{ActionRef, TabRef, View}
 
   test "managed catalog exposes only bound act and does not promote browser reads" do
@@ -14,14 +15,14 @@ defmodule Spectre.Lens.ServerToolTest do
 
   test "navigation bindings govern both URL entry points" do
     config = %{options: [bind: [open: :browser_open, look: :browser_look, act: :browser_act]]}
-    tools = Spectre.Lens.tools(config)
-    assert tools.lens.operations.open.path == :governed
-    assert tools.lens.operations.look.path == :governed
-    assert tools.lens.operations.close.path == :cognitive
+    assert %Spectre.Integration{tools: scoped} = Spectre.Lens.integration(config)
+    assert scoped.open.descriptor.operations.open.operation == :browser_open
+    assert scoped.look.descriptor.operations.look.operation == :browser_look
+    assert scoped.close.descriptor.operations.close.path == :cognitive
+
     effects = Spectre.Lens.effects(config)
     assert effects.browser_open.operation == :open
     assert effects.browser_look.operation == :look
-    assert Spectre.Stack.Tools.validate!(tools) == tools
     assert Spectre.Stack.Effects.validate!(effects) == effects
 
     for bind <- [
@@ -30,7 +31,7 @@ defmodule Spectre.Lens.ServerToolTest do
           [open: :same, look: :same],
           [open: nil, look: :look]
         ] do
-      assert_raise ArgumentError, fn -> Spectre.Lens.tools(%{options: [bind: bind]}) end
+      assert_raise ArgumentError, fn -> Spectre.Lens.integration(%{options: [bind: bind]}) end
     end
   end
 
@@ -49,7 +50,11 @@ defmodule Spectre.Lens.ServerToolTest do
     end
 
     def navigate(_tab, "https://unavailable.test", _opts), do: {:error, :navigation_failed}
-    def navigate(_tab, _url, _opts), do: :ok
+
+    def navigate(tab, url, _opts) do
+      send(tab.handle.owner, {:browser_navigated, tab.id, url})
+      :ok
+    end
 
     def click(tab, ref, _opts) do
       send(tab.handle.owner, {:browser_clicked, tab.id, ref})
@@ -93,16 +98,109 @@ defmodule Spectre.Lens.ServerToolTest do
     use Spectre.Agent, stack: Stack
   end
 
+  defmodule ScopedServer do
+    use Spectre.Server
+
+    def init(observer, ctx), do: {:ok, put_private(ctx, :observer, observer)}
+
+    def handle_call({operation, args}, _from, ctx),
+      do: {:reply, :queued, call_tool(ctx, {:web, operation}, args)}
+
+    def handle_call(message, from, ctx), do: super(message, from, ctx)
+
+    def handle_result(operation, result, ctx) do
+      send(get_private(ctx, :observer), {:lens_result, operation, result})
+      no_response(ctx)
+    end
+  end
+
+  defmodule ScopedStack do
+    use Spectre.Stack
+
+    install Spectre.Lens,
+      as: :web,
+      bind: [open: :browser_open, look: :browser_look, act: :browser_action] do
+      backend(Browser, instances: 1, network_policy: :any)
+    end
+  end
+
+  defmodule ScopedAgent do
+    use Spectre.Agent, stack: ScopedStack, server: ScopedServer
+  end
+
   @config %{options: [], backend: nil, policy: nil}
 
+  test "the scoped AgentServer cannot navigate or click before GAM consent" do
+    assert {:error, _} = Spectre.ActionConfig.provider(ScopedAgent, :lens)
+
+    stack_runtime =
+      start_supervised!(
+        {Spectre.Stack.Runtime, stack: ScopedStack, packages: [web: [test_pid: self()]]}
+      )
+
+    server =
+      start_supervised!(
+        {Server,
+         agent: ScopedAgent,
+         consumer: self(),
+         identity: %{subject: "browser-owner"},
+         init_arg: self(),
+         stack_runtime: stack_runtime,
+         gam: [
+           operations: %{
+             browser_open: [confirm: true],
+             browser_look: [confirm: true],
+             browser_action: [confirm: true]
+           }
+         ]}
+      )
+
+    url = "https://example.test"
+    assert :queued = GenServer.call(server, {:look, %{target: %{url: url}}})
+    reject = acknowledge_presentation(server)
+    refute_received {:browser_navigated, _, _}
+    assert {:ok, _} = Server.decide(server, nil, reject, :reject)
+    assert_receive {:lens_result, :look, {:consent, :rejected}}, 5_000
+    refute_received {:browser_navigated, _, _}
+
+    assert :queued = GenServer.call(server, {:open, %{url: url}})
+    approve = acknowledge_presentation(server)
+    refute_received {:browser_navigated, _, _}
+    assert {:ok, _} = Server.decide(server, nil, approve, :confirm)
+    assert_receive {:browser_navigated, "tool-tab", ^url}, 5_000
+    assert_receive {:lens_result, :open, {:governed, %{outcome: %{status: :succeeded}}}}, 5_000
+
+    assert {:ok, tab} = TabRef.to_map(%TabRef{id: "tool-tab", instance_id: 1})
+    args = %{tab: tab, action: %{type: "click", ref: "#save"}}
+    assert :queued = GenServer.call(server, {:act, args})
+    approve = acknowledge_presentation(server)
+    refute_received {:browser_clicked, _, _}
+    assert {:ok, _} = Server.decide(server, nil, approve, :confirm)
+    assert_receive {:browser_clicked, "tool-tab", "#save"}, 5_000
+    assert_receive {:lens_result, :act, {:governed, %{outcome: %{status: :succeeded}}}}, 5_000
+
+    assert :queued = GenServer.call(server, {:close, %{tab: tab}})
+    assert_receive {:browser_closed, "tool-tab"}, 5_000
+    assert_receive {:lens_result, :close, {:ok, %{closed: true}}}, 5_000
+    refute_received {:browser_navigated, _, _}
+    refute_received {:browser_clicked, _, _}
+  end
+
+  defp acknowledge_presentation(server) do
+    assert_receive {Server.GAM.Managed, _, {:presentation, %{"presentation_ref" => ref}}}, 5_000
+    assert :ok = Server.presented(server, ref)
+    assert_receive {Server, ^server, {:pending, _, _}}, 5_000
+    ref
+  end
+
   test "all action types use the same explicit governed binding" do
-    tools = Spectre.Lens.tools(%{options: [bind: [act: :browser_action]]})
-    assert tools.lens.operations.open.retry == :never
-    assert tools.lens.operations.look.retry == :safe
-    assert tools.lens.operations.act.path == :governed
-    assert tools.lens.operations.act.operation == :browser_action
-    refute Map.has_key?(Spectre.Lens.tools(@config).lens.operations, :act)
-    assert Spectre.Stack.Tools.validate!(tools) == tools
+    config = %{options: [bind: [act: :browser_action]]}
+    scoped = Spectre.Lens.integration(config).tools
+    assert scoped.open.descriptor.operations.open.retry == :never
+    assert scoped.look.descriptor.operations.look.retry == :safe
+    assert scoped.act.descriptor.operations.act.path == :governed
+    assert scoped.act.descriptor.operations.act.operation == :browser_action
+    refute Map.has_key?(Spectre.Lens.integration(@config).tools, :act)
   end
 
   test "preparation validates the provider's closed schema before any browser access" do
@@ -110,23 +208,53 @@ defmodule Spectre.Lens.ServerToolTest do
     trusted = %{config: @config}
 
     assert {:ok, %{"url" => "https://example.test"}} =
-             ServerTool.prepare(:open, ["https://example.test"], trusted)
+             ServerTool.prepare(:open, %{url: "https://example.test"}, trusted)
 
-    assert {:ok, _} = ServerTool.prepare(:look, [tab], trusted)
-    assert {:ok, _} = ServerTool.prepare(:look, ["https://example.test"], trusted)
-    assert {:ok, _} = ServerTool.prepare(:close, [%TabRef{id: "tab", instance_id: 1}], trusted)
+    assert {:ok, _} = ServerTool.prepare(:look, %{target: %{tab: tab}}, trusted)
 
     assert {:ok, _} =
-             ServerTool.prepare(:act, [tab, %{"type" => "click", "text" => "Save"}], trusted)
+             ServerTool.prepare(:look, %{target: %{url: "https://example.test"}}, trusted)
+
+    assert {:ok, _} =
+             ServerTool.prepare(:close, %{tab: %TabRef{id: "tab", instance_id: 1}}, trusted)
+
+    assert {:ok, _} =
+             ServerTool.prepare(
+               :act,
+               %{tab: tab, action: %{type: "click", text: "Save"}},
+               trusted
+             )
 
     assert {:error, _} =
-             ServerTool.prepare(:act, [tab, %{"type" => "execute_javascript"}], trusted)
+             ServerTool.prepare(:act, %{tab: tab, action: %{type: "execute_javascript"}}, trusted)
 
     assert {:error, _} =
-             ServerTool.prepare(:act, [tab, %{"type" => "click", "runtime" => self()}], trusted)
+             ServerTool.prepare(
+               :act,
+               %{tab: tab, action: %{type: "click", runtime: self()}},
+               trusted
+             )
 
-    assert {:error, :lens_tab_reference_required} = ServerTool.prepare(:look, [self()], trusted)
-    assert {:error, :invalid_lens_request} = ServerTool.prepare(:unknown, [], trusted)
+    assert {:error, :lens_tab_reference_required} =
+             ServerTool.prepare(:look, %{target: %{tab: self()}}, trusted)
+
+    assert {:error, :invalid_lens_request} = ServerTool.prepare(:unknown, %{}, trusted)
+  end
+
+  test "scoped arguments use the same canonical data and reject ambiguous input" do
+    url = "https://example.test"
+    {:ok, tab} = TabRef.to_map(%TabRef{id: "tab", instance_id: 1})
+    trusted = %{config: @config}
+
+    assert {:ok, %{"url" => ^url}} =
+             ServerTool.prepare(:look, %{"target" => %{"url" => url}}, trusted)
+
+    assert {:ok, %{"tab" => ^tab}} = ServerTool.prepare(:look, %{target: %{tab: tab}}, trusted)
+
+    refute match?({:ok, _}, ServerTool.prepare(:open, %{"url" => url, url: url}, trusted))
+    refute match?({:ok, _}, ServerTool.prepare(:open, %{url: url, opts: []}, trusted))
+    refute match?({:ok, _}, ServerTool.prepare(:look, %{target: %{tab: url}}, trusted))
+    refute match?({:ok, _}, ServerTool.prepare(:look, %{target: %{url: url, tab: tab}}, trusted))
   end
 
   test "view projection preserves untrusted content without live handles or native records" do
@@ -213,7 +341,7 @@ defmodule Spectre.Lens.ServerToolTest do
     assert {:ok, _live_tab} = SpectreLens.resolve_tab(browser_runtime, ref)
 
     assert {:ok, args} =
-             ServerTool.prepare(:act, [tab, %{"type" => "click", "ref" => "#save"}], %{
+             ServerTool.prepare(:act, %{tab: tab, action: %{type: "click", ref: "#save"}}, %{
                config: config
              })
 
@@ -231,7 +359,7 @@ defmodule Spectre.Lens.ServerToolTest do
 
     refute_received {:browser_clicked, _, _}
 
-    assert {:ok, close_args} = ServerTool.prepare(:close, [tab], %{config: config})
+    assert {:ok, close_args} = ServerTool.prepare(:close, %{tab: tab}, %{config: config})
     assert {:ok, %{closed: true}} = ServerTool.invoke(:close, close_args, tool_context)
     assert_receive {:browser_closed, "tool-tab"}
     # Synchronize the runtime after the protocol's release cast.

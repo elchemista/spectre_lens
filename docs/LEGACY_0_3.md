@@ -1,11 +1,9 @@
 # Historical Spectre 0.3 integration
 
-These examples describe the former Instance/Run integration. They are retained
-for maintaining existing applications, **not as the starting architecture for
-core 0.4 AgentServer applications**. Use the [0.4 migration guide](MIGRATING_TO_SPECTRE_0_4.md)
-and [current README](../README.md) for the new Stack → Agent → Server lifecycle.
-A `protect`/policy block below is legacy application DSL; installing a package
-never supplies a 0.4 GAM host binding or end-user consent.
+These examples describe the former Instance/Run integration and require
+the historical Lens and Spectre versions that provided it. Use the
+[0.4.1 migration guide](MIGRATING_TO_SPECTRE_0_4.md) when updating those
+applications.
 
 ## Optional Spectre Stack Integration
 

@@ -1,10 +1,8 @@
 defmodule Spectre.Lens do
   @moduledoc """
-  Stack integration for browser perception in Spectre core 0.4.
+  Stack integration for browser perception in Spectre 0.4.1.
 
-  Install Lens in a Stack and declare `use Spectre.Server, tools: MyApp.AI`
-  on the Agent's Server. The installation's `tools/1` descriptor generates
-  the private `lens/3` helper; it is not imported from this module.
+  Install Lens in a Stack and use scoped Server tools through `call_tool/4`.
 
       install Spectre.Lens, bind: [act: :browser_action] do
         backend MyApp.BrowserBackend, instances: 2
@@ -16,19 +14,20 @@ defmodule Spectre.Lens do
   page content is untrusted evidence. Open and close are not blindly retried
   after an uncertain result. Hosts must enforce tab ownership and cleanup.
 
-  Binding `:act` declares the host operation to propose; it does not grant
-  authority. The host's admitted executor calls `Spectre.Lens.ServerTool.execute/3`
-  after GAM accepts the candidate. Network and disclosure restrictions remain
-  host responsibilities, including for default cognitive operations.
+  Binding `:act` names the host operation to propose. Spectre calls the
+  registered Lens adapter after GAM admits the operation. The host configures
+  network and disclosure restrictions for the browser runtime.
 
   This facade compiles without Spectre; the direct `SpectreLens` browser API
   remains available for standalone applications. See the README, migration
   guide, and [Governed Act Model](https://spectre.guide/en/governed-act-model).
   """
 
-  @version "0.1.0"
+  @version "0.2.0"
+  @max_tool_bytes 1_048_576
   @spectre_definition Module.concat(["Spectre", "Definition"])
   @spectre_extension Module.concat(["Spectre", "Extension"])
+  @spectre_integration Module.concat(["Spectre", "Integration"])
   @spectre_stack Module.concat(["Spectre", "Stack"])
   @spectre_stack_dsl Module.concat(["Spectre", "Stack", "DSL"])
   @spectre_stack_runtime Module.concat(["Spectre", "Stack", "Runtime"])
@@ -52,15 +51,8 @@ defmodule Spectre.Lens do
       module: __MODULE__,
       version: @version,
       contract: 1,
-      spectre: "~> 0.4.0",
+      spectre: "~> 0.4.1",
       provides: [{:service, :lens}],
-      actions: [
-        {:lens, :open},
-        {:lens, :look},
-        {:lens, :discover},
-        {:lens, :act},
-        {:lens, :export}
-      ],
       resources: [{:lens, :runtime}],
       agent_extensions: [Spectre.Lens.Extension],
       dsl: __MODULE__,
@@ -84,6 +76,8 @@ defmodule Spectre.Lens do
     end
   end
 
+  @doc false
+  @spec child_specs(map(), keyword()) :: [{tuple(), Supervisor.child_spec()}]
   def child_specs(installation, runtime_opts) do
     config = installation.config
 
@@ -107,8 +101,41 @@ defmodule Spectre.Lens do
     [{{:lens, :runtime}, child_spec}]
   end
 
-  @doc "Declares generated Server helpers without starting browser resources."
-  def tools(config) do
+  @doc "Declares scoped browser operations for the Spectre 0.4.1 Stack."
+  @spec integration(config()) :: struct() | {:error, :spectre_not_available}
+  def integration(config) do
+    with :ok <- ensure_exported(@spectre_integration, :new, 0) do
+      Enum.reduce(operations(config), apply(@spectre_integration, :new, []), &register_tool/2)
+    end
+  end
+
+  defp register_tool({name, operation}, integration) do
+    options =
+      case operation do
+        %{path: :governed, operation: host} -> [governed: host]
+        %{path: :cognitive, retry: retry} -> [retry: retry]
+      end
+
+    apply(@spectre_integration, :tool, [
+      integration,
+      name,
+      Spectre.Lens.ServerTool,
+      [max_bytes: @max_tool_bytes] ++ tool_schema(name) ++ options
+    ])
+  end
+
+  defp tool_schema(:open), do: [args: [url: :string], description: "Open a browser tab"]
+
+  defp tool_schema(:look) do
+    [args: [target: :object], description: "Read a page by specifying one URL or tab"]
+  end
+
+  defp tool_schema(:close), do: [args: [tab: :object], description: "Close a browser tab"]
+
+  defp tool_schema(:act),
+    do: [args: [tab: :object, action: :object], description: "Perform a bound browser action"]
+
+  defp operations(config) do
     bindings = config |> Map.get(:options, []) |> Keyword.get(:bind, [])
 
     unless Keyword.keyword?(bindings) and Keyword.keys(bindings) -- [:open, :look, :act] == [] and
@@ -125,39 +152,21 @@ defmodule Spectre.Lens do
       do: raise(ArgumentError, "Lens navigation requires both open: and look: bindings")
 
     operations = %{
-      open: %{path: :cognitive, retry: :never, max_bytes: 1_048_576},
-      look: %{path: :cognitive, retry: :safe, max_bytes: 1_048_576},
-      close: %{path: :cognitive, retry: :never, max_bytes: 1_048_576}
+      open: %{path: :cognitive, retry: :never},
+      look: %{path: :cognitive, retry: :safe},
+      close: %{path: :cognitive, retry: :never}
     }
 
-    operations =
-      Enum.reduce(bindings, operations, fn {name, operation}, acc ->
-        Map.put(acc, name, %{path: :governed, operation: operation, max_bytes: 1_048_576})
-      end)
-
-    %{
-      lens: %{
-        contract: 1,
-        adapter: Spectre.Lens.ServerTool,
-        default: nil,
-        operations: operations
-      }
-    }
-  end
-
-  defmacro __using__(opts) do
-    quote do
-      register = Function.capture(unquote(@spectre_extension), :register!, 3)
-      register.(__MODULE__, Spectre.Lens.Extension, unquote(opts))
-    end
+    Enum.reduce(bindings, operations, fn {name, operation}, acc ->
+      Map.put(acc, name, %{path: :governed, operation: operation})
+    end)
   end
 
   @doc "Registers bound browser actions for managed GAM execution."
   @spec effects(map()) :: map()
   def effects(config) do
     config
-    |> tools()
-    |> get_in([:lens, :operations])
+    |> operations()
     |> Enum.reduce(%{}, fn
       {name, %{path: :governed, operation: operation}}, effects ->
         Map.put(effects, operation, %{
@@ -198,7 +207,13 @@ defmodule Spectre.Lens do
   supervisor as `stack_runtime:`.
   """
   @spec runtime(module(), keyword()) :: {:ok, pid() | SpectreLens.Runtime.t()} | {:error, term()}
-  def runtime(agent, opts \\ []) when is_atom(agent) and is_list(opts) do
+  def runtime(agent, opts \\ []) when is_atom(agent) and is_list(opts),
+    do: runtime(agent, opts, nil)
+
+  @doc false
+  @spec runtime(module(), keyword(), term()) ::
+          {:ok, pid() | SpectreLens.Runtime.t()} | {:error, term()}
+  def runtime(agent, opts, installation) when is_atom(agent) and is_list(opts) do
     case Keyword.get(opts, :lens_runtime) do
       %SpectreLens.Runtime{} = runtime ->
         {:ok, runtime}
@@ -207,23 +222,24 @@ defmodule Spectre.Lens do
         {:ok, runtime}
 
       nil ->
-        resolve_stack_runtime(agent, Keyword.get(opts, :stack_runtime))
+        resolve_stack_runtime(agent, Keyword.get(opts, :stack_runtime), installation)
 
       invalid ->
         {:error, {:invalid_lens_runtime, invalid}}
     end
   end
 
-  @spec resolve_stack_runtime(module(), term()) :: {:ok, pid()} | {:error, term()}
-  defp resolve_stack_runtime(_agent, nil), do: {:error, :lens_runtime_required}
+  @spec resolve_stack_runtime(module(), term(), term()) :: {:ok, pid()} | {:error, term()}
+  defp resolve_stack_runtime(_agent, nil, _installation), do: {:error, :lens_runtime_required}
 
-  defp resolve_stack_runtime(agent, supervisor) do
+  defp resolve_stack_runtime(agent, supervisor, installation) do
     with :ok <- ensure_exported(@spectre_definition, :fetch!, 1),
          :ok <- ensure_exported(@spectre_stack, :resolve, 3),
          :ok <- ensure_exported(@spectre_stack_runtime, :resolve, 2),
          %{stack: stack} when is_atom(stack) and not is_nil(stack) <-
            invoke(@spectre_definition, :fetch!, agent),
          {:ok, ref} <- invoke(@spectre_stack, :resolve, stack, :resource, {:lens, :runtime}),
+         :ok <- verify_resource_owner(ref, installation),
          {:ok, pid} <- invoke(@spectre_stack_runtime, :resolve, supervisor, ref) do
       {:ok, pid}
     else
@@ -232,6 +248,10 @@ defmodule Spectre.Lens do
       _other -> {:error, :invalid_lens_stack_binding}
     end
   end
+
+  defp verify_resource_owner(_ref, nil), do: :ok
+  defp verify_resource_owner(%{installation: id}, %{id: id}), do: :ok
+  defp verify_resource_owner(_ref, _installation), do: {:error, :invalid_lens_stack_binding}
 
   @spec ensure_exported(module(), atom(), non_neg_integer()) ::
           :ok | {:error, :spectre_not_available}

@@ -3,7 +3,9 @@ defmodule SpectreLens.StackContractTest do
 
   alias Spectre.Action
   alias Spectre.Action.Provider
+  alias Spectre.Action.Provider.Mount
   alias Spectre.Action.Schema
+  alias Spectre.Lens.ActionProvider
   alias Spectre.Stack.Contract.V1
   alias Spectre.Stack.Definition
   alias Spectre.Stack.Runtime
@@ -15,21 +17,15 @@ defmodule SpectreLens.StackContractTest do
   alias SpectreLens.URLPolicy
 
   test "publishes the versioned perception package manifest" do
-    assert SpectreLens.version() == "0.1.0"
+    assert SpectreLens.version() == "0.2.0"
     assert {:ok, package} = V1.verify_installable(Spectre.Lens)
     assert package.id == :lens
-    assert package.version == "0.1.0"
-    assert package.spectre == "~> 0.4.0"
+    assert package.version == "0.2.0"
+    assert package.spectre == "~> 0.4.1"
     assert package.provides == [{:service, :lens}]
     assert package.operations == []
 
-    assert package.actions == [
-             {:lens, :open},
-             {:lens, :look},
-             {:lens, :discover},
-             {:lens, :act},
-             {:lens, :export}
-           ]
+    assert package.actions == []
 
     assert package.resources == [{:lens, :runtime}]
     assert package.agent_extensions == [Spectre.Lens.Extension]
@@ -59,20 +55,19 @@ defmodule SpectreLens.StackContractTest do
     assert reference.package == :lens
   end
 
-  test "selecting the Stack installs Lens configuration and its action provider" do
+  test "selecting the Stack installs Lens configuration and scoped tools" do
     assert {:ok, config} = Spectre.Lens.config(StackContractAgent)
     assert config.backend.module == Lightpanda
     assert StackContractAgent.__spectre_definition__().config[:lens] == config
 
-    assert {:ok, provider} = Spectre.ActionConfig.provider(StackContractAgent, :lens)
-    assert provider.module == Spectre.Lens.ActionProvider
-    assert {:ok, specs} = Provider.actions(provider, :all)
-    assert Enum.map(specs, & &1.name) == [:open, :look, :discover, :act, :export]
-    assert Enum.all?(specs, &(&1.visibility == :deterministic))
+    assert {:ok, installation} = Definition.installation(StackContractStack, :lens)
+    assert Enum.sort(Map.keys(installation.adapters.integration.tools)) == [:close, :look, :open]
+    assert {:error, _} = Spectre.ActionConfig.provider(StackContractAgent, :lens)
   end
 
   test "declared action schemas accept the arguments the provider actually executes" do
-    assert {:ok, mount} = Spectre.ActionConfig.provider(StackContractAgent, :lens)
+    assert {:ok, config} = Spectre.Lens.config(StackContractAgent)
+    mount = Mount.new(:lens, ActionProvider, config: config)
 
     {:ok, ref} =
       TabRef.new(%SpectreLens.Tab{
@@ -134,7 +129,8 @@ defmodule SpectreLens.StackContractTest do
   end
 
   test "every declared action schema is closed to undeclared arguments" do
-    assert {:ok, mount} = Spectre.ActionConfig.provider(StackContractAgent, :lens)
+    assert {:ok, config} = Spectre.Lens.config(StackContractAgent)
+    mount = Mount.new(:lens, ActionProvider, config: config)
     assert {:ok, specs} = Provider.actions(mount, :all)
 
     for spec <- specs do
@@ -172,10 +168,10 @@ defmodule SpectreLens.StackContractTest do
       end
 
     assert {:ok, config} =
-             Spectre.Lens.compile([planner_exposure: :all], block, __ENV__)
+             Spectre.Lens.compile([trust: :untrusted], block, __ENV__)
 
     assert config == %{
-             options: [planner_exposure: :all],
+             options: [trust: :untrusted],
              backend: %{
                module: SpectreLens.BrowserRuntimeTest.FakeBackend,
                options: [instances: 3, network_policy: :any]

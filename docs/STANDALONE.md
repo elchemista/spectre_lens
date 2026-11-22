@@ -1,9 +1,7 @@
 # Standalone Lens guide
 
-This guide documents direct library APIs. Calls here execute in the caller's
-application; they do not implicitly become AgentServer commands or pass through
-GAM. For the registered 0.4 helpers see the [README](../README.md) and
-[migration guide](MIGRATING_TO_SPECTRE_0_4.md). Existing standalone APIs are unchanged.
+These direct APIs execute in the caller's application. For scoped tool calls
+and GAM in Spectre 0.4.1, see the [integration guide](../README.md#integration-with-spectre-041).
 
 ## Features
 
@@ -23,8 +21,11 @@ GAM. For the registered 0.4 helpers see the [README](../README.md) and
 
 ## Standalone installation
 
-Use the Lens Git dependency in the [current README](../README.md). Standalone
-`SpectreLens` APIs do not require Spectre. Provision the browser explicitly.
+Add the Git dependency and provision a browser:
+
+```elixir
+{:spectre_lens, github: "elchemista/spectre_lens", branch: "0.2.0"}
+```
 
 Install or inspect the optional local Lightpanda binary:
 

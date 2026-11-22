@@ -1,131 +1,74 @@
-# Migrating Lens to Spectre core 0.4
+# Migrate Lens to Spectre 0.4.1
 
-This guide covers integration with Spectre `~> 0.4.0`. Install the compatible
-package versions shown in the [README](../README.md), then follow the ownership
-and callback changes below. Satellite versions remain independent of core.
+Lens 0.2 requires Spectre 0.4.1 for Stack integration. Add both dependencies
+and use the Stack, Agent and Server setup in the [README](../README.md).
+Standalone applications can keep their existing `SpectreLens` calls.
 
-## What changes from core 0.3
+## Replace the helper with scoped tool calls
 
-| Concern | Existing 0.3 application | Core 0.4 application |
-| --- | --- | --- |
-| Installation | Stack package configuration | Same package registration plus optional `tools/1` descriptor |
-| Recognition | Flows and route strategies | Agent keeps declaration-only routes and classifiers |
-| Application behavior | Flow bodies / Instance and Run continuation | `Spectre.Server` callbacks and queued commands |
-| Tool entry | Direct call / Action provider | Generated helper schedules a command; no import from package |
-| Results | Immediate value or Invocation resumption | `handle_result(tag, result, ctx)` after worker result acquisition |
-| Effects | Legacy application policies | Automatic AgentServer GAM lifecycle and registered effect adapter |
-| Durability | Legacy Run/Instance projection | Server checkpoint, inbox/outbox and typed portable results |
+Use the installation identifier and operation to select a browser tool from
+the Agent's Stack. Lens's installation identifier defaults to `:lens`.
 
-The migration does **not** remove `SpectreLens.open`, native Tabs, views, browser protocols, sessions and exports. Direct calls do not acquire
-Server semantics merely because the package is installed. Keep standalone
-workflows explicitly caller-owned. Historical examples remain in
-[the legacy guide](LEGACY_0_3.md).
+| Lens 0.1 helper input | Lens 0.2 command |
+| --- | --- |
+| `lens(ctx, {:open, url})` | `call_tool(ctx, {:lens, :open}, %{url: url})` |
+| `lens(ctx, {:look, url})` | `call_tool(ctx, {:lens, :look}, %{target: %{url: url}})` |
+| `lens(ctx, {:look, tab})` | `call_tool(ctx, {:lens, :look}, %{target: %{tab: tab}})` |
+| `lens(ctx, {:close, tab})` | `call_tool(ctx, {:lens, :close}, %{tab: tab})` |
+| `lens(ctx, {:act, tab, action})` | `call_tool(ctx, {:lens, :act}, %{tab: tab, action: action})` |
 
-## Server callbacks
+Retain `on_result:` to use an existing continuation tag. Without an explicit
+tag, use the operation name in `handle_result/3`. For a cognitive operation,
+the handler receives the portable result. For a governed operation, inspect
+the GAM outcome and handle refused, expired or uncertain results. The
+[core tool guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/STACK_TOOLS.md)
+documents these return shapes, validation and recovery.
 
-`use Spectre.Server, tools: MyApp.AI` generates helpers from the installed Stack.
-Return the context produced by a helper; the result arrives later through
-`handle_result/3` using its `on_result:` tag. Keep process handles outside durable
-arguments and assigns. The [core tool guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/STACK_TOOLS.md) defines validation, checkpointing and recovery.
-
-## From Action provider to explicit Server helpers
-
-The 0.3 provider integration staged browser Actions through Instance/Run.
-The provider remains available, but new Server code uses the helpers generated
-from the installed descriptor. Native `SpectreLens` calls are still immediate
-caller-owned APIs; they are not implicitly checkpointed or admitted by GAM.
-
-| Operation | Scheduling | Result passed to handle_result |
-| --- | --- | --- |
-| `open` | Cognitive, `retry: :never` | `{:ok, portable_tab}` |
-| `look` | Cognitive, `retry: :safe` | `{:ok, untrusted_view_map}` |
-| `close` | Cognitive, `retry: :never` | `{:ok, %{closed: true}}` |
-| `act` | Governed, explicit `bind:` | `{:governed, result}` / pending consent |
-
-`open`, `look`, `close` are the explicit helper surface. Direct Lens APIs such
-as export/discovery remain available; registration does not invent helpers for
-every public function. Model-facing Action provider exposure is separately
-controlled by `planner_exposure:`.
-
-## Governed browser actions
-
-Install `Spectre.Lens, bind: [act: :browser_action]`, retain your backend/policy
-block, and configure `gam: [operations: %{browser_action: [confirm: true]}]` at
-AgentServer startup. Spectre owns the Domain, presentation and registered effect
-execution. `handle_action/2` can add application checks for tab/target/action;
-it cannot perform the browser effect before admission.
-
-`args` is the prepared plain map with `"tab"` and `"action"`; it is not an
-arbitrary native Tab, PID, JavaScript expression or runtime configuration.
-Supported action types are `navigate`, `click`, `fill`, `submit`, `scroll`.
-Declared schemas reject additional runtime controls before browser access.
-
-## Resource lifecycle and observation trust
-
-The named Stack runtime owns browsers; durable tab maps identify resources but
-are not ownership capabilities. Hosts sharing a runtime must enforce their own
-tab ownership boundary. Do not persist live Tabs, cookies or connections in
-Server assigns. Close known tabs explicitly and arrange abandonment cleanup.
-An uncertain open/close returns `{:tool_unknown, details}`; it is not safe to
-blindly repeat an allocation just because its result was lost.
-
-The observation projection includes `trust: :untrusted` and an escaped context
-representation. Treat all site text as external data. Default public URL policy
-checks and egress controls remain necessary independently of GAM consent.
-The [standalone guide](STANDALONE.md) explains protocols, sessions and exports.
-
-
-## Migration checklist
-
-1. Pin compatible core and package feature revisions; keep the old dependency
-   lockfile available for rollback.
-2. Separate Stack installation, Agent routes and Server callbacks.
-3. Replace legacy flow effects with explicit helper commands/result handlers;
-   retain direct APIs only where caller-owned execution is intentional.
-4. Configure named resources and trusted identity required by the package.
-5. Configure allowed operations and confirmation in AgentServer; use
-   `handle_action/2` for business checks. Spectre constructs GAM records and runs
-   the registered executor only after admission.
-6. Test refused, uncertain and interrupted paths as well as successful results;
-   verify portable snapshots before deploying existing conversations.
-7. Review checkpoint/installation changes explicitly; never replay a potentially
-   executed effect just to work around a migration error.
-
-## Reusable Skill servers
-
-The same helper works in a mounted Skill Server. Configure GAM on the root;
-the mount's `governed:` references restrict its effect operations. Skills share
-the root Domain while keeping their own state and checkpoints. See the
-[Skill guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/SKILLS.md) for setup and consent routing.
-
-### Runtime ownership and teardown
-
-Keep the caller-owned Stack runtime alive for the lifetime of the Agent and its
-Skills. Stopping that supervisor closes its Lens tabs and browser instances.
-Standalone runtimes also close when their owning caller exits. The 0.4 branch
-now explicitly handles owner exit after safe startup; a post-start link alone
-was insufficient to run cleanup during supervisor shutdown. Regressions cover
-normal owner exit and supervised cleanup of two actual Lightpanda processes.
+Applications migrating from the 0.3 Instance or Action-provider path should
+move effects from flow bodies into Server callbacks. Agent flows declare
+routes. Server callbacks queue the operation and receive its result. Use
+`SpectreLens.discover/2` and `SpectreLens.export/3` for caller-owned workflows
+that use discovery and exports. [Historical Instance examples](LEGACY_0_3.md).
 
 ## Require GAM consent for navigation
 
-`open(url)` and `look(url)` can both navigate. Applications requiring consent
-for browsing can bind them to their existing managed GAM operations:
+Use both `:open` and `:look` when requiring authorization to access a website.
+Lens validates that the bindings come as a pair and use distinct names.
 
 ```elixir
 install Spectre.Lens,
-  bind: [open: :browser_open, look: :browser_look, act: :browser_act] do
-  backend(MyApp.Browser)
+  bind: [open: :browser_open, look: :browser_look, act: :browser_action] do
+  backend(SpectreLens.Browsers.Lightpanda, instances: 1)
 end
 ```
 
-Lens requires paired `open`/`look` bindings when either is selected, plus distinct
-host operation names. The helpers retain the same arguments and portable
-results. Enable the operations in the root `gam.operations` and apply the
-required consent policy to each. They execute through the existing provider
-only after admission, without retrying uncertain browser effects. `close` still
-releases a known resource. Existing installations without navigation bindings
-retain cognitive `open`/`look` behavior; native provider APIs remain host APIs.
+Configure those names under the root's `gam: [operations: ...]`, with
+`confirm: true` for each operation that needs human consent. The same scoped
+call uses the configured GAM operation. `handle_action/2` can apply application
+checks before the proposal. Spectre invokes the registered Lens effect adapter
+after admissibility and consent are established. `:close` releases a known tab
+as a cognitive operation.
 
-For approvals in a different person's agent chat, see the
-[Pulse external consent guide](https://github.com/elchemista/spectre_pulse/blob/0.1.0/docs/EXTERNAL_APPROVALS.md).
+A governed action receives a portable tab map and an object containing a
+supported `type` and its fields. For example, `%{type: "click", ref: "#save"}`
+identifies the action and DOM reference. The other supported types are
+`"navigate"`, `"fill"`, `"submit"` and `"scroll"`. Browser and network options
+come from the trusted runtime or installation policy.
+
+A mounted Skill needs its `governed:` references to allow the bound host
+operations. An Activity can use the same scoped tools within its permitted
+tool scope. [Skill and GAM configuration](https://github.com/elchemista/spectre/blob/0.4.1/docs/SKILLS.md).
+
+## Resources, recovery and trust
+
+- Give the root Server the supervised Stack runtime with `stack_runtime:`.
+  Stopping that supervisor releases its tabs and browser processes.
+- Treat returned tab maps as resource identifiers. Keep browser runtimes
+  scoped to the sessions that should access their tabs.
+- Treat observations as external data. The projected view includes
+  `trust: :untrusted` and an escaped context payload.
+- Close known tabs. Configure browser cleanup for abandoned tabs. When
+  a nonrepeatable operation's result is unknown, reconcile before retrying.
+- Verify allowed and refused consent paths before migrating live
+  conversations. Resolve old pending commands before changing the installed
+  bindings or restoring on a new build.

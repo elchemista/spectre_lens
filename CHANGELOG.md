@@ -2,6 +2,16 @@
 
 All notable changes to Spectre Lens are documented in this file.
 
+## 0.2.0 — Unreleased
+
+- Register browser tools through the typed Spectre 0.4.1 Stack integration.
+  Use `Spectre.Server.call_tool/4` with scoped tool references in place of the
+  generated `lens/3` helper and legacy Action-provider registration.
+- Use the existing registered GAM executor for bound browser actions and
+  paired navigation operations. Resolve browser resources from the calling
+  Agent's Stack installation.
+- Continue to support the standalone `SpectreLens` API with no core dependency.
+
 ## 0.1.0 — 2026-11-17
 
 - Exercise the existing 0.4 branch in CI against explicit compatible source checkouts; refresh obsolete dependency locks.
