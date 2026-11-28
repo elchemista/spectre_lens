@@ -270,7 +270,7 @@ defmodule Spectre.Lens.ServerToolTest do
     assert result.markdown == "Uses Shopify"
     assert result.actions == [Map.from_struct(hd(view.actions))]
     assert is_binary(result.context)
-    assert {:ok, _} = Spectre.GAM.Canonical.Value.encode(result)
+    assert {:ok, _} = Spectre.GAM.Value.encode(result)
     assert {:error, :nonportable_lens_result} = ServerTool.project(:open, {:ok, %{tab: self()}})
 
     assert {:error, :nonportable_lens_result} =
