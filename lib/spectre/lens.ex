@@ -23,7 +23,7 @@ defmodule Spectre.Lens do
   guide, and [Governed Act Model](https://spectre.guide/en/governed-act-model).
   """
 
-  @version "0.2.1"
+  @version "0.2.2"
   @max_tool_bytes 1_048_576
   @spectre_definition Module.concat(["Spectre", "Definition"])
   @spectre_extension Module.concat(["Spectre", "Extension"])

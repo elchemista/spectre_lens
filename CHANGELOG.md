@@ -2,7 +2,7 @@
 
 All notable changes to Spectre Lens are documented in this file.
 
-## 0.2.1 — Unreleased
+## 0.2.2 — 2026-11-29
 
 - Support Spectre 0.5 for Stack integration and verify the Hex dependency.
 

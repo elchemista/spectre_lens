@@ -2,7 +2,7 @@
 
 Browser automation and page observation for Elixir. Use `SpectreLens` directly
 to navigate, extract views and manage browser sessions. In a Spectre 0.5
-application, install Lens in a Stack to call those browser operations from a
+application, install Lens in a Stack to call those browser operations from an
 AgentServer or Activity.
 
 ## Standalone usage
@@ -10,7 +10,7 @@ AgentServer or Activity.
 Add Lens to your application's dependencies:
 
 ```elixir
-{:spectre_lens, github: "elchemista/spectre_lens", branch: "main"}
+{:spectre_lens, github: "elchemista/spectre_lens", tag: "0.2.2"}
 ```
 
 Install Lightpanda with `mix spectre.lens.install` and verify it with
