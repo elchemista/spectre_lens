@@ -1,16 +1,16 @@
 # Spectre Lens
 
 Browser automation and page observation for Elixir. Use `SpectreLens` directly
-to navigate, extract views and manage browser sessions. In a Spectre 0.4.1
+to navigate, extract views and manage browser sessions. In a Spectre 0.5
 application, install Lens in a Stack to call those browser operations from a
-Server, Skill or Activity.
+AgentServer or Activity.
 
 ## Standalone usage
 
 Add Lens to your application's dependencies:
 
 ```elixir
-{:spectre_lens, github: "elchemista/spectre_lens", branch: "0.2.0"}
+{:spectre_lens, github: "elchemista/spectre_lens", branch: "main"}
 ```
 
 Install Lightpanda with `mix spectre.lens.install` and verify it with
@@ -34,9 +34,9 @@ end
 collects the requested sections. `close/1` releases the runtime and its tabs.
 The standalone dependency graph contains no Spectre core.
 
-## Integration with Spectre 0.4.1
+## Integration with Spectre 0.5
 
-Add `{:spectre, "~> 0.4.1"}` alongside Lens. The Stack installs the browser
+Add `{:spectre, "~> 0.5.0"}` alongside Lens. The Stack installs the browser
 tools, the Agent recognizes a URL, and the Server asks Lens to observe it.
 
 ```elixir
@@ -136,7 +136,7 @@ consent and reports `{:governed, %{outcome: %{status: :succeeded}}}` on success
 or a consent result such as `{:consent, :rejected}`. `{:governed_unknown, details}`
 means the effect needs reconciliation. For cognitive opens and closes,
 `{:tool_unknown, details}` likewise calls for checking the browser state before
-retrying. [Core tool execution and results](https://github.com/elchemista/spectre/blob/0.4.1/docs/STACK_TOOLS.md).
+retrying. [Core tool execution and results](https://github.com/elchemista/spectre/blob/0.5.0/docs/STACK_TOOLS.md).
 
 ## Documentation
 

@@ -1,7 +1,7 @@
 defmodule SpectreLens.MixProject do
   use Mix.Project
 
-  @version "0.2.0"
+  @version "0.2.1"
   @source_url "https://github.com/elchemista/spectre_lens"
 
   def project do
@@ -70,7 +70,7 @@ defmodule SpectreLens.MixProject do
         {:spectre, path: Path.expand(path, __DIR__), only: :test, override: true}
 
       _unset ->
-        {:spectre, "~> 0.4.1", only: :test}
+        {:spectre, "~> 0.5.0", only: :test}
     end
   end
 

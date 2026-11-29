@@ -2,7 +2,11 @@
 
 All notable changes to Spectre Lens are documented in this file.
 
-## 0.2.0 — Unreleased
+## 0.2.1 — Unreleased
+
+- Support Spectre 0.5 for Stack integration and verify the Hex dependency.
+
+## 0.2.0
 
 - Register browser tools through the typed Spectre 0.4.1 Stack integration.
   Use `Spectre.Server.call_tool/4` with scoped tool references in place of the

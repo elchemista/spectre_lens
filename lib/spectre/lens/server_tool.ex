@@ -1,6 +1,6 @@
 defmodule Spectre.Lens.ServerTool do
   @moduledoc """
-  Spectre 0.4.1 tool boundary for supervised Lens browser resources.
+  Spectre 0.5 tool boundary for supervised Lens browser resources.
 
   Bound browser interactions through `:act`, `:open` and `:look` are governed.
   Navigation bindings require both open and look. Opening a tab is non-repeatable after an

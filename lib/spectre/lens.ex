@@ -1,6 +1,6 @@
 defmodule Spectre.Lens do
   @moduledoc """
-  Stack integration for browser perception in Spectre 0.4.1.
+  Stack integration for browser perception in Spectre 0.5.
 
   Install Lens in a Stack and use scoped Server tools through `call_tool/4`.
 
@@ -23,7 +23,7 @@ defmodule Spectre.Lens do
   guide, and [Governed Act Model](https://spectre.guide/en/governed-act-model).
   """
 
-  @version "0.2.0"
+  @version "0.2.1"
   @max_tool_bytes 1_048_576
   @spectre_definition Module.concat(["Spectre", "Definition"])
   @spectre_extension Module.concat(["Spectre", "Extension"])
@@ -51,7 +51,7 @@ defmodule Spectre.Lens do
       module: __MODULE__,
       version: @version,
       contract: 1,
-      spectre: "~> 0.4.1",
+      spectre: "~> 0.5.0",
       provides: [{:service, :lens}],
       resources: [{:lens, :runtime}],
       agent_extensions: [Spectre.Lens.Extension],
@@ -101,7 +101,7 @@ defmodule Spectre.Lens do
     [{{:lens, :runtime}, child_spec}]
   end
 
-  @doc "Declares scoped browser operations for the Spectre 0.4.1 Stack."
+  @doc "Declares scoped browser operations for the Spectre 0.5 Stack."
   @spec integration(config()) :: struct() | {:error, :spectre_not_available}
   def integration(config) do
     with :ok <- ensure_exported(@spectre_integration, :new, 0) do

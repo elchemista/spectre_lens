@@ -16,8 +16,8 @@ defmodule SpectreLens.GitHubDistributionTest do
 
         _unset ->
           assert {:spectre, requirement, opts} = dependency
-          assert Version.match?("0.4.1", requirement)
-          refute Version.match?("0.4.0", requirement)
+          assert Version.match?("0.5.0", requirement)
+          refute Version.match?("0.4.1", requirement)
           refute Keyword.has_key?(opts, :path)
           opts
       end

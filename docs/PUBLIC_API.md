@@ -1,7 +1,7 @@
 # Spectre Lens public API — 0.2.0
 
 This file is the normative public API manifest for Spectre Lens `0.2.0`. Its
-Stack contract targets Spectre `~> 0.4.1`. Compatibility guarantees
+Stack contract targets Spectre `~> 0.5.0`. Compatibility guarantees
 apply only to the
 modules and callables listed below. Any module, function, macro, or callback
 not listed here is an implementation detail even when it is exported or
@@ -9,7 +9,7 @@ visible in generated docs.
 
 The Spectre-facing modules are late-bound integration adapters. The standalone
 package has no compile-time or runtime dependency on Spectre. Integration tests
-use Spectre 0.4.1 from Hex by default. Set `SPECTRE_PATH=../spectre` to run them
+use Spectre 0.5 from Hex by default. Set `SPECTRE_PATH=../spectre` to run them
 with a compatible local checkout.
 
 Default arguments are expanded into every callable arity. For the listed
@@ -120,8 +120,8 @@ type, and struct contract.
 - `SpectreLens.Watcher`
   - functions: `start/1`, `start/2`, `stop/1`
 
-## Spectre 0.4.1 tools
+## Spectre 0.5 tools
 
-Use `Spectre.Server.call_tool/4` in a Server, Skill or Activity callback with
+Use `Spectre.Server.call_tool/4` in a AgentServer or Activity callback with
 the arguments in the [README](../README.md#browser-operations). Lens projects
 those results for durable Server use. See the [documentation index](INDEX.md).

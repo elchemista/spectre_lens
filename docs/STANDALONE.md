@@ -1,7 +1,7 @@
 # Standalone Lens guide
 
 These direct APIs execute in the caller's application. For scoped tool calls
-and GAM in Spectre 0.4.1, see the [integration guide](../README.md#integration-with-spectre-041).
+and GAM in Spectre 0.5, see the [integration guide](../README.md#integration-with-spectre-05).
 
 ## Features
 

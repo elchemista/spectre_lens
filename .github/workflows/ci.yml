@@ -41,7 +41,7 @@ jobs:
         run: mix test
 
       - name: Verify published Spectre dependency
-        run: mix deps | grep -E '^\* spectre 0\.4\.1 \(Hex package\)'
+        run: mix deps | grep -E '^\* spectre 0\.5\.[0-9]+ \(Hex package\)'
 
       - name: Run Credo (non-strict)
         run: mix credo
