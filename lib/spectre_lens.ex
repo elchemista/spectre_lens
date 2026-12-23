@@ -7,7 +7,7 @@ defmodule SpectreLens do
   action references. Local Lightpanda and remote CDP are runtime adapters, not
   the library's public semantic contract.
 
-  This is the immediate standalone browser API. In a Spectre core 0.4
+  This is the immediate standalone browser API. In a Spectre core 0.5
   AgentServer, install `Spectre.Lens` in the Stack and use the generated
   `lens/3` helper. The Server receives portable results, while browser handles
   stay in the named Stack runtime. Bound browser actions require host GAM

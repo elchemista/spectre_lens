@@ -17,11 +17,12 @@ defmodule SpectreLens.StackContractTest do
   alias SpectreLens.URLPolicy
 
   test "publishes the versioned perception package manifest" do
-    assert SpectreLens.version() == "0.2.2"
+    assert SpectreLens.version() == "0.2.3"
     assert {:ok, package} = V1.verify_installable(Spectre.Lens)
     assert package.id == :lens
-    assert package.version == "0.2.2"
+    assert package.version == "0.2.3"
     assert package.spectre == "~> 0.5.0"
+    assert Version.match?("0.5.3", package.spectre)
     assert package.provides == [{:service, :lens}]
     assert package.operations == []
 

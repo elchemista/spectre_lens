@@ -24,7 +24,7 @@ and GAM in Spectre 0.5, see the [integration guide](../README.md#integration-wit
 Add the Git dependency and provision a browser:
 
 ```elixir
-{:spectre_lens, github: "elchemista/spectre_lens", branch: "0.2.0"}
+{:spectre_lens, github: "elchemista/spectre_lens", tag: "0.2.3"}
 ```
 
 Install or inspect the optional local Lightpanda binary:

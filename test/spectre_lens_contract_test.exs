@@ -9,10 +9,8 @@ defmodule SpectreLens.ContractTest do
 
   alias Spectre.Action
   alias Spectre.Context
-  alias Spectre.Effect
   alias Spectre.Lens.ActionProvider
-  alias Spectre.State
-  alias Spectre.State.Codec
+  alias Spectre.Server.Checkpoint
   alias SpectreLens.StackContractAgent
   alias SpectreLens.Tab
   alias SpectreLens.TabRef
@@ -26,7 +24,7 @@ defmodule SpectreLens.ContractTest do
     use Spectre.Agent, stack: SpectreLens.StackContractStack, server: Server
   end
 
-  test "TabRef is portable while the process-local Tab is rejected by the state codec" do
+  test "Server checkpoints preserve the projected TabRef and reject live handles" do
     tab = %Tab{
       conn: self(),
       runtime: self(),
@@ -39,21 +37,25 @@ defmodule SpectreLens.ContractTest do
     assert {:ok, %TabRef{} = ref} = TabRef.new(tab)
     assert TabRef.matches?(ref, tab)
 
-    portable_effect =
-      %{name: :open, args: %{url: "https://example.com"}, payload: %{via: :lens}}
-      |> Effect.stage_action(StackContractAgent, :agent)
-      |> Effect.complete(ref)
+    assert {:ok, portable} = TabRef.to_map(ref)
+    assert {:ok, encoded} = Checkpoint.encode_value(%{assigns: %{tab: portable}})
+    assert {:ok, %{assigns: %{tab: restored}}} = Checkpoint.decode_snapshot(encoded)
+    assert {:ok, ^ref} = TabRef.from_map(restored)
+    assert TabRef.matches?(ref, tab)
 
-    state = %State{planned_effects: [portable_effect]}
+    assert {:error, _} = Checkpoint.encode_value(%{assigns: %{tab: tab}})
+    assert {:error, _} = Checkpoint.encode_value(%{assigns: %{tab: Map.from_struct(tab)}})
+  end
 
-    assert {:ok, encoded_state} = Codec.encode(state)
-    assert {:ok, restored_state} = Codec.decode(encoded_state)
-    assert [%Effect{result: ^ref}] = restored_state.planned_effects
+  test "a tab reference cannot smuggle live handles or malformed strings into portable data" do
+    for bad <- [self(), "", <<255>>] do
+      assert {:error, _} = TabRef.new(%Tab{id: "tab", instance_id: 1, session_id: bad})
+      assert {:error, _} = TabRef.to_map(%TabRef{id: "tab", instance_id: 1, target_id: bad})
+      assert {:error, _} = TabRef.from_map(%{"id" => bad, "instance_id" => 1})
+    end
 
-    local_effect = Effect.complete(portable_effect, tab)
-
-    assert {:error, {:unsupported_state_value, :pid}} =
-             Codec.encode(%{state | planned_effects: [local_effect]})
+    assert {:error, _} = TabRef.to_map(%TabRef{id: "tab", instance_id: ""})
+    assert {:error, _} = TabRef.to_map(%TabRef{id: "tab", instance_id: 1, version: 2})
   end
 
   test "a declared but unavailable or invalid Lens policy fails closed before runtime access" do

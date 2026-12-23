@@ -3,7 +3,7 @@ defmodule SpectreLens.TabRef do
   Portable logical reference to a live Lens tab.
 
   A `%SpectreLens.Tab{}` contains connection, runtime, and request-guard
-  processes and must never cross a durable Spectre State or Run boundary.
+  processes and must stay outside Server checkpoints. Use `to_map/1` for portable data.
   `TabRef` contains only logical target identity. Resolve it against the
   caller-owned runtime with `SpectreLens.resolve_tab/2` immediately before an
   operation.
@@ -32,7 +32,10 @@ defmodule SpectreLens.TabRef do
   @spec new(Tab.t()) :: {:ok, t()} | {:error, term()}
   def new(%Tab{} = tab) do
     with :ok <- validate_instance_id(tab.instance_id),
-         {:ok, id} <- tab_id(tab) do
+         {:ok, _} <- fetch_optional_string(tab, "target_id"),
+         {:ok, _} <- fetch_optional_string(tab, "session_id"),
+         {:ok, id} <- tab_id(tab),
+         {:ok, _} <- validate_string(id, "id") do
       {:ok,
        %__MODULE__{
          id: id,
@@ -54,7 +57,8 @@ defmodule SpectreLens.TabRef do
   """
   @spec to_map(t()) :: {:ok, map()} | {:error, term()}
   def to_map(%__MODULE__{} = ref) do
-    with :ok <- portable_instance_id(ref.instance_id) do
+    with :ok <- portable_instance_id(ref.instance_id),
+         {:ok, ^ref} <- from_map(Map.from_struct(ref)) do
       {:ok,
        %{
          "version" => ref.version,
@@ -63,6 +67,9 @@ defmodule SpectreLens.TabRef do
          "target_id" => ref.target_id,
          "session_id" => ref.session_id
        }}
+    else
+      {:ok, _} -> {:error, {:unsupported_lens_tab_ref_version, ref.version}}
+      error -> error
     end
   end
 
@@ -105,25 +112,29 @@ defmodule SpectreLens.TabRef do
   @spec fetch_instance_id(map()) :: {:ok, integer() | String.t()} | {:error, term()}
   defp fetch_instance_id(map) do
     case Map.get(map, "instance_id", Map.get(map, :instance_id)) do
-      value when is_integer(value) or (is_binary(value) and value != "") -> {:ok, value}
-      value -> {:error, {:invalid_lens_tab_instance_id, value}}
+      value when is_integer(value) -> {:ok, value}
+      value -> validate_string(value, "instance_id")
     end
   end
 
   @spec fetch_string(map(), String.t()) :: {:ok, String.t()} | {:error, term()}
   defp fetch_string(map, key) do
-    case field(map, key) do
-      value when is_binary(value) and value != "" -> {:ok, value}
-      value -> {:error, {:invalid_lens_tab_ref_field, key, value}}
-    end
+    validate_string(field(map, key), key)
   end
 
   @spec fetch_optional_string(map(), String.t()) :: {:ok, String.t() | nil} | {:error, term()}
   defp fetch_optional_string(map, key) do
     case field(map, key) do
       nil -> {:ok, nil}
-      value when is_binary(value) and value != "" -> {:ok, value}
-      value -> {:error, {:invalid_lens_tab_ref_field, key, value}}
+      value -> validate_string(value, key)
+    end
+  end
+
+  defp validate_string(value, key) do
+    cond do
+      is_binary(value) and value != "" and String.valid?(value) -> {:ok, value}
+      key == "instance_id" -> {:error, {:invalid_lens_tab_instance_id, value}}
+      true -> {:error, {:invalid_lens_tab_ref_field, key, value}}
     end
   end
 
@@ -148,10 +159,12 @@ defmodule SpectreLens.TabRef do
 
   @spec validate_instance_id(term()) :: :ok | {:error, term()}
   defp validate_instance_id(value)
-       when is_integer(value) or is_binary(value) or (is_atom(value) and not is_nil(value)),
+       when is_integer(value) or (is_atom(value) and not is_nil(value)),
        do: :ok
 
-  defp validate_instance_id(value), do: {:error, {:invalid_lens_tab_instance_id, value}}
+  defp validate_instance_id(value) do
+    with {:ok, _} <- validate_string(value, "instance_id"), do: :ok
+  end
 
   @spec tab_id(Tab.t()) :: {:ok, binary()} | {:error, term()}
   defp tab_id(%Tab{id: id}) when is_binary(id) and id != "", do: {:ok, id}

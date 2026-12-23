@@ -1,6 +1,6 @@
-# Spectre Lens public API — 0.2.0
+# Spectre Lens public API — 0.2.3
 
-This file is the normative public API manifest for Spectre Lens `0.2.0`. Its
+This file is the normative public API manifest for Spectre Lens `0.2.3`. Its
 Stack contract targets Spectre `~> 0.5.0`. Compatibility guarantees
 apply only to the
 modules and callables listed below. Any module, function, macro, or callback

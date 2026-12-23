@@ -2,7 +2,7 @@
 
 These examples describe the former Instance/Run integration and require
 the historical Lens and Spectre versions that provided it. Use the
-[0.4.1 migration guide](MIGRATING_TO_SPECTRE_0_4.md) when updating those
+[0.5 migration guide](MIGRATING_TO_SPECTRE_0_4.md) when updating those
 applications.
 
 ## Optional Spectre Stack Integration

@@ -1,6 +1,6 @@
-# Migrate Lens to Spectre 0.4.1
+# Migrate Lens to Spectre 0.5
 
-Lens 0.2 requires Spectre 0.4.1 for Stack integration. Add both dependencies
+Lens 0.2 requires Spectre 0.5 for Stack integration. Add both dependencies
 and use the Stack, Agent and Server setup in the [README](../README.md).
 Standalone applications can keep their existing `SpectreLens` calls.
 
@@ -21,7 +21,7 @@ Retain `on_result:` to use an existing continuation tag. Without an explicit
 tag, use the operation name in `handle_result/3`. For a cognitive operation,
 the handler receives the portable result. For a governed operation, inspect
 the GAM outcome and handle refused, expired or uncertain results. The
-[core tool guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/STACK_TOOLS.md)
+[core tool guide](https://github.com/elchemista/spectre/blob/main/docs/STACK_TOOLS.md)
 documents these return shapes, validation and recovery.
 
 Applications migrating from the 0.3 Instance or Action-provider path should
@@ -55,9 +55,9 @@ identifies the action and DOM reference. The other supported types are
 `"navigate"`, `"fill"`, `"submit"` and `"scroll"`. Browser and network options
 come from the trusted runtime or installation policy.
 
-A mounted Skill needs its `governed:` references to allow the bound host
+A mounted Activity needs its `governed:` references to allow the bound host
 operations. An Activity can use the same scoped tools within its permitted
-tool scope. [Skill and GAM configuration](https://github.com/elchemista/spectre/blob/0.4.1/docs/SKILLS.md).
+tool scope. [Activity and GAM configuration](https://github.com/elchemista/spectre/blob/main/docs/ACTIVITY_MOUNTS.md).
 
 ## Resources, recovery and trust
 

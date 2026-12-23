@@ -10,7 +10,7 @@ AgentServer or Activity.
 Add Lens to your application's dependencies:
 
 ```elixir
-{:spectre_lens, github: "elchemista/spectre_lens", tag: "0.2.2"}
+{:spectre_lens, github: "elchemista/spectre_lens", tag: "0.2.3"}
 ```
 
 Install Lightpanda with `mix spectre.lens.install` and verify it with

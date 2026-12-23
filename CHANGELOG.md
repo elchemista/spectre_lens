@@ -2,6 +2,13 @@
 
 All notable changes to Spectre Lens are documented in this file.
 
+## 0.2.3
+
+- Validate tab identifiers and optional fields before projecting portable data.
+  Reject process handles, invalid UTF-8 and unsupported reference versions.
+- Check tab round trips against the Spectre Server checkpoint format.
+- Refresh the locked browser and HTTP dependencies.
+
 ## 0.2.2 — 2026-11-29
 
 - Support Spectre 0.5 for Stack integration and verify the Hex dependency.
