@@ -7,7 +7,8 @@ All notable changes to Spectre Lens are documented in this file.
 - Validate tab identifiers and optional fields before projecting portable data.
   Reject process handles, invalid UTF-8 and unsupported reference versions.
 - Check tab round trips against the Spectre Server checkpoint format.
-- Refresh the locked browser and HTTP dependencies.
+- Require erlexec 2.7.x to match the native port protocol used when launching
+  Lightpanda. Refresh the locked browser and HTTP dependencies.
 
 ## 0.2.2 — 2026-11-29
 
