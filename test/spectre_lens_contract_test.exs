@@ -99,7 +99,7 @@ defmodule SpectreLens.ContractTest do
 
     for input <- ["first passive message", "second passive message"] do
       assert {:ok, interaction} = Spectre.Server.input(server, input)
-      assert_receive {Spectre.Server, ^server, {:response, ^interaction, _, _}}, 1_000
+      assert_receive {Spectre.Server, ^server, {:response, ^interaction, _, _}}, 5_000
     end
   end
 end

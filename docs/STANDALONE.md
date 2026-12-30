@@ -213,11 +213,18 @@ binds to loopback by default, disables the metrics endpoint, obeys
 public network policy.
 
 Common runtime options include CDP connection/message limits, HTTP
-timeouts/response limits, proxy settings, CA files, cookies, storage/cache,
+timeouts/response limits, proxy settings, CA files, cookies, HTTP cache,
 subframe and worker controls, logging, user-agent configuration, V8 heap and
 watchdog controls, WebSocket concurrency, and Web Bot Auth. Raw `serve_args`
 may carry future Lightpanda options, but cannot override flags managed by Lens.
 Binding a non-loopback host requires `allow_remote_bind: true`.
+
+Lightpanda 1.1 disables subframe, worker and external stylesheet loading by
+default. Pass `disable_subframes: false`, `disable_workers: false` or
+`enable_external_stylesheets: true` to enable each resource type. Lens uses
+`--load-resources` and `--log-filter` on 1.1 and retains the older flags on 1.0.
+The 1.1 browser removed `storage_engine` and `storage_sqlite_path`. Specifying
+either returns `{:error, {:unsupported_lightpanda_option, key}}` at startup.
 
 ## Browser Sessions
 

@@ -964,6 +964,18 @@ defmodule SpectreLensTest do
       assert_receive {:click, %{"href" => "https://example.com/pricing"}}
     end
 
+    test "an exact link outranks a fuzzy control, while equal matches prefer the control" do
+      tab = %Tab{protocol: ViewShapeProtocol}
+      Process.put(:interactive_elements, [%{"name" => "Latest articles settings"}])
+      Process.put(:links, [%{"href" => "/latest", "text" => "Latest articles"}])
+
+      assert :ok = SpectreLens.act(tab, {:click, text: "Latest articles"})
+      assert_receive {:click, %{"href" => "/latest"}}
+
+      assert :ok = SpectreLens.act(tab, {:click, text: "articles"})
+      assert_receive {:click, %{"name" => "Latest articles settings"}}
+    end
+
     test "click ignores link-shaped interactive elements and uses link refs" do
       Process.put(:interactive_elements, [
         %{

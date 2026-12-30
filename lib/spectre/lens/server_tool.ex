@@ -163,8 +163,11 @@ defmodule Spectre.Lens.ServerTool do
 
   defp validate(operation, args, config) do
     spec = Enum.find(ActionProvider.actions(config: config), &(&1.name == operation))
+    validate_arguments(@schema, spec.schema, args)
+  end
 
-    case apply(@schema, :validate, [spec.schema, args]) do
+  defp validate_arguments(validator, schema, args) do
+    case validator.validate(schema, args) do
       :ok -> {:ok, args}
       {:error, reason} -> {:error, {:invalid_lens_arguments, reason}}
     end

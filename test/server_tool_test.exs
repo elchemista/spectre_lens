@@ -1,8 +1,10 @@
 defmodule Spectre.Lens.ServerToolTest do
   use ExUnit.Case, async: true
 
+  alias Spectre.GAM.Value
   alias Spectre.Lens.ServerTool
   alias Spectre.Server
+  alias Spectre.Stack.Effects
   alias SpectreLens.{ActionRef, TabRef, View}
 
   test "managed catalog exposes only bound act and does not promote browser reads" do
@@ -10,7 +12,7 @@ defmodule Spectre.Lens.ServerToolTest do
     effects = Spectre.Lens.effects(%{options: [bind: [act: :browser_action]]})
     assert %{browser_action: %{adapter: ServerTool, operation: :act}} = effects
     assert map_size(effects) == 1
-    assert Spectre.Stack.Effects.validate!(effects) == effects
+    assert Effects.validate!(effects) == effects
   end
 
   test "navigation bindings govern both URL entry points" do
@@ -23,7 +25,7 @@ defmodule Spectre.Lens.ServerToolTest do
     effects = Spectre.Lens.effects(config)
     assert effects.browser_open.operation == :open
     assert effects.browser_look.operation == :look
-    assert Spectre.Stack.Effects.validate!(effects) == effects
+    assert Effects.validate!(effects) == effects
 
     for bind <- [
           [open: :open],
@@ -270,7 +272,7 @@ defmodule Spectre.Lens.ServerToolTest do
     assert result.markdown == "Uses Shopify"
     assert result.actions == [Map.from_struct(hd(view.actions))]
     assert is_binary(result.context)
-    assert {:ok, _} = Spectre.GAM.Value.encode(result)
+    assert {:ok, _} = Value.encode(result)
     assert {:error, :nonportable_lens_result} = ServerTool.project(:open, {:ok, %{tab: self()}})
 
     assert {:error, :nonportable_lens_result} =

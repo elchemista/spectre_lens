@@ -56,7 +56,7 @@ defmodule SpectreLens.ActionResolver do
 
     * `:ref` means the caller already chose the target
     * `:href` searches links only
-    * text/name/label/title queries prefer controls and fall back to links
+    * text/name/label/title queries prefer the closest match, with controls winning ties
   """
   @spec clickable_ref(Tab.t(), keyword(), keyword()) :: {:ok, term()} | {:error, term()}
   def clickable_ref(%Tab{} = tab, opts, call_opts) do
@@ -75,41 +75,54 @@ defmodule SpectreLens.ActionResolver do
     end
   end
 
+  @typep candidate :: {float(), map()} | nil
+  @minimum_score 0.62
+
   @spec matching_click_target(Tab.t(), keyword(), keyword()) :: {:ok, term()} | {:error, term()}
   defp matching_click_target(tab, query, opts) do
-    case matching_interactive(tab, query, opts) do
-      {:ok, target} -> {:ok, target}
-      {:error, _} -> matching_link(tab, query, opts)
+    control =
+      case SpectreLens.Protocol.interactive_elements(tab, opts) do
+        {:ok, elements} ->
+          elements
+          |> Enum.reject(&MapHelpers.link?/1)
+          |> best_match(query, [:name, :label, :text, :title])
+
+        {:error, _} ->
+          nil
+      end
+
+    matching_link(tab, query, opts, control)
+  end
+
+  @spec matching_link(Tab.t(), keyword(), keyword(), candidate()) ::
+          {:ok, map()} | {:error, term()}
+  defp matching_link(tab, query, opts, control \\ nil)
+  defp matching_link(_tab, _query, _opts, {1.0, control}), do: {:ok, control}
+
+  defp matching_link(tab, query, opts, control) do
+    case SpectreLens.Protocol.links(tab, opts) do
+      {:ok, links} ->
+        case best_match(links, query, [:text, :title, :href], control) do
+          {_score, target} -> {:ok, target}
+          nil -> {:error, ElementNotFoundError.new(query)}
+        end
+
+      {:error, _} = error ->
+        if control, do: {:ok, elem(control, 1)}, else: error
     end
   end
 
-  @spec matching_link(Tab.t(), keyword(), keyword()) :: {:ok, map()} | {:error, term()}
-  defp matching_link(tab, query, opts) do
-    with {:ok, links} <- SpectreLens.Protocol.links(tab, opts) do
-      best_match(links, query, [:text, :title, :href])
-    end
-  end
-
-  @spec matching_interactive(Tab.t(), keyword(), keyword()) :: {:ok, map()} | {:error, term()}
-  defp matching_interactive(tab, query, opts) do
-    with {:ok, elements} <- SpectreLens.Protocol.interactive_elements(tab, opts) do
-      elements
-      |> Enum.reject(&MapHelpers.link?/1)
-      |> best_match(query, [:name, :label, :text, :title])
-    end
-  end
-
-  @spec best_match([map()], keyword(), [atom()]) :: {:ok, map()} | {:error, term()}
-  defp best_match(candidates, query, keys) do
+  @spec best_match([map()], keyword(), [atom()], candidate()) :: candidate()
+  defp best_match(candidates, query, keys, initial \\ nil) do
     query_text = query_text(query)
 
-    candidates
-    |> Enum.map(&{match_score(query_text, &1, keys), &1})
-    |> Enum.max_by(&elem(&1, 0), fn -> {0.0, nil} end)
-    |> case do
-      {score, candidate} when score >= 0.62 and is_map(candidate) -> {:ok, candidate}
-      _ -> {:error, ElementNotFoundError.new(query)}
-    end
+    Enum.reduce(candidates, initial, fn candidate, best ->
+      score = match_score(query_text, candidate, keys)
+
+      if score >= @minimum_score and (is_nil(best) or score > elem(best, 0)),
+        do: {score, candidate},
+        else: best
+    end)
   end
 
   @spec text_query?(keyword()) :: boolean()

@@ -138,6 +138,7 @@ defmodule SpectreLens.RequestGuardContractTest do
     GenServer.stop(conn)
   end
 
+  @tag capture_log: true
   test "a lost CDP connection takes the guard down with the transport reason" do
     {:ok, conn} = TestCDP.start()
     tab = %Tab{conn: conn, session_id: "session-1"}

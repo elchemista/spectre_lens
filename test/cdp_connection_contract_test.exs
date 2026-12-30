@@ -55,6 +55,7 @@ defmodule SpectreLens.CDPConnectionContractTest do
     assert_receive {:test_cdp_command, "Runtime.slow", %{}, nil}
   end
 
+  @tag capture_log: true
   test "send_command rejects malformed boundaries and fails promptly with its transport" do
     {:ok, conn} = TestCDP.start(owner: self())
 
@@ -157,6 +158,7 @@ defmodule SpectreLens.CDPConnectionContractTest do
              Connection.wait_for_event(conn, "Page.ready", -1)
   end
 
+  @tag capture_log: true
   test "event waits fail promptly when their transport exits" do
     {:ok, conn} = TestCDP.start()
     waiter = Connection.register_event_waiter(conn, "Page.never")

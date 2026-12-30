@@ -703,6 +703,7 @@ defmodule SpectreLens.BrowserRuntimeTest do
     assert :ok = SpectreLens.close(runtime)
   end
 
+  @tag capture_log: true
   test "failed navigation, failed restore and worker exits release reservations" do
     previous = Process.flag(:trap_exit, true)
     on_exit(fn -> Process.flag(:trap_exit, previous) end)

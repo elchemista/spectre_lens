@@ -6,7 +6,7 @@ defmodule SpectreLensIntegrationTest do
   @moduletag :integration
   @real_content_pages [
     {"https://google.com", "google.com"},
-    {"https://www.paginebianche.it/aziende?qs=IT&dv=Italia", "paginebianche.it"},
+    {"https://elixir-lang.org/", "elixir-lang.org"},
     {"https://filmix.my/", ["filmix.my", "filmix.gg"]},
     {"https://www.paginegialle.it/supermercati-aperti", "paginegialle.it"}
   ]
@@ -124,7 +124,8 @@ defmodule SpectreLensIntegrationTest do
       try do
         assert {:ok, tab} = SpectreLens.new_tab(runtime, url: "https://example.com")
         assert {:ok, markdown} = SpectreLens.export(tab, :markdown)
-        assert markdown =~ "Example Domain"
+        assert {:ok, "Example Domain"} = SpectreLens.Page.title(tab)
+        assert markdown =~ "https://iana.org/help/example-domains"
         assert :ok = SpectreLens.close(runtime)
 
         assert {:ok, %{status: 200, body: %{"webSocketDebuggerUrl" => websocket}}} =
@@ -156,6 +157,7 @@ defmodule SpectreLensIntegrationTest do
     end
   end
 
+  @tag capture_log: true
   test "a real Lightpanda process exit is propagated through the backend lifecycle" do
     assert {:ok, _path} = SpectreLens.Lightpanda.detect()
     previous = Process.flag(:trap_exit, true)
@@ -243,14 +245,40 @@ defmodule SpectreLensIntegrationTest do
     end
   end
 
-  test "captures markdown from paginebianche company search with exact multi-instance flow" do
-    assert {:ok, _path} = SpectreLens.Lightpanda.detect()
-    assert {:ok, lens} = SpectreLens.open(instances: 2)
+  test "captures company search results after robots.txt blocks a different path" do
+    entries =
+      for i <- 1..20, into: "" do
+        ~s(<li><a href="/company/#{i}">Company #{i}</a> – IT services in Italy</li>)
+      end
+
+    {:ok, server} =
+      start_http_server(%{
+        "/robots.txt" => "User-agent: *\nDisallow: /private\n",
+        "/aziende" => """
+        <html>
+          <head><title>Company search</title></head>
+          <body><main>
+            <h1>IT services</h1>
+            <form><input name="qs" value="IT"><button type="button"
+              onclick="document.title='Updated'">Update search</button></form>
+            <ul>#{entries}</ul>
+          </main></body>
+        </html>
+        """
+      })
+
+    root = "http://127.0.0.1:#{server.port}"
+    assert {:ok, lens} = SpectreLens.open(instances: 2, network_policy: :any)
 
     try do
+      assert {:error, {:navigation_failed, "RobotsBlocked"}} =
+               SpectreLens.new_tab(lens, url: root <> "/private")
+
+      url = root <> "/aziende?qs=IT&dv=Italia"
+
       assert {:ok, tab} =
                SpectreLens.new_tab(lens,
-                 url: "https://www.paginebianche.it/aziende?qs=IT&dv=Italia",
+                 url: url,
                  timeout: @real_content_timeout
                )
 
@@ -267,15 +295,20 @@ defmodule SpectreLensIntegrationTest do
                  timeout: @real_content_timeout
                )
 
-      assert view.url =~ "paginebianche.it"
-      assert view.title =~ "PagineBianche"
+      assert view.url == url
+      assert view.title == "Company search"
+      assert view.markdown =~ "Company 20"
       assert byte_size(view.markdown) > 500
-      refute Enum.empty?(view.links)
+      assert length(view.links) == 20
+      refute Enum.empty?(view.forms)
       refute Enum.empty?(view.interactive)
       assert semantic_child_count(view.semantic_tree) > 0
       refute Enum.any?(view.errors, &match?({:empty_page_projection, _}, &1))
+      assert :ok = SpectreLens.act(tab, {:click, text: "Update search"})
+      assert {:ok, "Updated"} = SpectreLens.Page.title(tab)
     after
       SpectreLens.close(lens)
+      stop_http_server(server)
     end
   end
 

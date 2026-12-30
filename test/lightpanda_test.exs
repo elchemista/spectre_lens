@@ -53,6 +53,50 @@ defmodule SpectreLens.LightpandaTest do
     refute "--obey-robots" in args
   end
 
+  test "Lightpanda 1.1 uses repeated filters and opt-in resources" do
+    version = "1.1.0-nightly.13904+b816f7e4b"
+
+    opts = [
+      block_cidrs: ["10.0.0.0/8", "192.168.0.0/16"],
+      block_urls: ["*ads*", "*tracker*"],
+      log_filter_scopes: "-all,+cdp",
+      disable_subframes: true,
+      disable_workers: true,
+      enable_external_stylesheets: true
+    ]
+
+    assert {:ok, args} = Lightpanda.serve_args("127.0.0.1", 9222, opts, version)
+    assert "--block-private-networks" in args
+    assert "--obey-robots" in args
+    assert option_values(args, "--block-cidrs") == opts[:block_cidrs]
+    assert option_values(args, "--block-urls") == opts[:block_urls]
+    assert option_values(args, "--log-filter") == ["-all", "+cdp"]
+    assert option_values(args, "--load-resources") == ["stylesheet"]
+    refute "--log-filter-scopes" in args
+    refute "--disable-subframes" in args
+    refute "--disable-workers" in args
+    refute "--enable-external-stylesheets" in args
+
+    assert {:ok, defaults} = Lightpanda.serve_args("127.0.0.1", 9222, [], version)
+    refute "--load-resources" in defaults
+
+    opts = [disable_subframes: false, disable_workers: false]
+    assert {:ok, enabled} = Lightpanda.serve_args("127.0.0.1", 9222, opts, version)
+    assert option_values(enabled, "--load-resources") == ["iframe", "worker"]
+  end
+
+  test "Lightpanda 1.1 rejects removed storage options and managed overrides before startup" do
+    for key <- [:storage_engine, :storage_sqlite_path] do
+      assert {:error, {:unsupported_lightpanda_option, ^key}} =
+               Lightpanda.serve_args("127.0.0.1", 9222, [{key, "sqlite"}], "1.1.0")
+    end
+
+    for flag <- ["--log-filter", "--load-resources=worker"] do
+      assert {:error, {:managed_lightpanda_serve_arg, ^flag}} =
+               Lightpanda.serve_args("127.0.0.1", 9222, [serve_args: [flag]], "1.1.0")
+    end
+  end
+
   test "does not let raw arguments override managed safety options" do
     assert {:error, {:managed_lightpanda_serve_arg, "--host=0.0.0.0"}} =
              Lightpanda.serve_args("127.0.0.1", 9_222, serve_args: ["--host=0.0.0.0"])
@@ -625,13 +669,10 @@ defmodule SpectreLens.LightpandaTest do
     refute Lightpanda.compatible_version?(nil)
   end
 
-  defp option(args, flag) do
-    args
-    |> Enum.chunk_every(2, 1, :discard)
-    |> Enum.find_value(fn
-      [^flag, value] -> value
-      _pair -> nil
-    end)
+  defp option(args, flag), do: List.first(option_values(args, flag))
+
+  defp option_values(args, flag) do
+    for [^flag, value] <- Enum.chunk_every(args, 2, 1, :discard), do: value
   end
 
   defp sha256(value) do

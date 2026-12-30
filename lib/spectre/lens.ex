@@ -103,25 +103,27 @@ defmodule Spectre.Lens do
 
   @doc "Declares scoped browser operations for the Spectre 0.5 Stack."
   @spec integration(config()) :: struct() | {:error, :spectre_not_available}
-  def integration(config) do
-    with :ok <- ensure_exported(@spectre_integration, :new, 0) do
-      Enum.reduce(operations(config), apply(@spectre_integration, :new, []), &register_tool/2)
+  def integration(config), do: build_integration(config, @spectre_integration)
+
+  defp build_integration(config, builder) do
+    with :ok <- ensure_exported(builder, :new, 0) do
+      Enum.reduce(operations(config), builder.new(), &register_tool(&1, &2, builder))
     end
   end
 
-  defp register_tool({name, operation}, integration) do
+  defp register_tool({name, operation}, integration, builder) do
     options =
       case operation do
         %{path: :governed, operation: host} -> [governed: host]
         %{path: :cognitive, retry: retry} -> [retry: retry]
       end
 
-    apply(@spectre_integration, :tool, [
+    builder.tool(
       integration,
       name,
       Spectre.Lens.ServerTool,
       [max_bytes: @max_tool_bytes] ++ tool_schema(name) ++ options
-    ])
+    )
   end
 
   defp tool_schema(:open), do: [args: [url: :string], description: "Open a browser tab"]

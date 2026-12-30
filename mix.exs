@@ -55,7 +55,7 @@ defmodule SpectreLens.MixProject do
       spectre_dep(),
       {:jason, "~> 1.4.5"},
       {:req, "~> 0.7.1"},
-      {:websockex, "~> 0.5.1"},
+      {:websockex, "~> 0.5.2"},
       {:erlexec, "~> 2.7.0"},
       {:telemetry, "~> 1.4"},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},

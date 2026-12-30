@@ -251,7 +251,7 @@ defmodule SpectreLens.Lightpanda do
   @spec start_resolved_instance(binary(), binary(), binary(), pos_integer(), keyword()) ::
           {:ok, instance()} | {:error, term()}
   defp start_resolved_instance(binary, version, host, port, opts) do
-    with {:ok, args} <- serve_args(host, port, opts) do
+    with {:ok, args} <- serve_args(host, port, opts, version) do
       case run_lightpanda(binary, args) do
         {:ok, pid, os_pid} ->
           build_ready_instance({pid, os_pid}, binary, version, host, port, opts)
@@ -264,10 +264,13 @@ defmodule SpectreLens.Lightpanda do
 
   @doc false
   @spec serve_args(binary(), pos_integer(), keyword()) :: {:ok, [binary()]} | {:error, term()}
-  def serve_args(host, port, opts \\ []) do
+  @spec serve_args(binary(), pos_integer(), keyword(), binary()) ::
+          {:ok, [binary()]} | {:error, term()}
+  def serve_args(host, port, opts \\ [], version \\ @minimum_version) do
     with :ok <-
            SpectreLens.URLPolicy.validate_options(SpectreLens.URLPolicy.take_options(opts)),
-         {:ok, extra_args} <- validate_serve_args(Keyword.get(opts, :serve_args, [])) do
+         {:ok, extra_args} <- validate_serve_args(Keyword.get(opts, :serve_args, [])),
+         {:ok, browser_args} <- versioned_args(parse_version(version), opts) do
       args =
         ["serve", "--host", host, "--port", to_string(port)]
         |> put_option("--advertise-host", opts[:advertise_host])
@@ -280,8 +283,6 @@ defmodule SpectreLens.Lightpanda do
         |> put_flag("--disable-metrics", Keyword.get(opts, :disable_metrics, true))
         |> put_flag("--obey-robots", Keyword.get(opts, :obey_robots, true))
         |> put_flag("--block-private-networks", public_network_policy?(opts))
-        |> put_option("--block-cidrs", csv(opts[:block_cidrs]))
-        |> put_option("--block-urls", csv(opts[:block_urls]))
         |> put_option("--http-connect-timeout", opts[:http_connect_timeout])
         |> put_option("--http-timeout", Keyword.get(opts, :http_timeout, @default_http_timeout))
         |> put_option("--http-max-concurrent", opts[:http_max_concurrent])
@@ -289,7 +290,6 @@ defmodule SpectreLens.Lightpanda do
         |> put_option("--http-max-response-size", opts[:http_max_response_size])
         |> put_option("--http-proxy", opts[:http_proxy])
         |> put_option("--proxy-bearer-token", opts[:proxy_bearer_token])
-        |> put_option("--log-filter-scopes", opts[:log_filter_scopes])
         |> put_option("--log-format", opts[:log_format])
         |> put_option("--log-level", opts[:log_level])
         |> put_option("--user-agent", opts[:user_agent])
@@ -301,8 +301,6 @@ defmodule SpectreLens.Lightpanda do
         |> put_option("--ws-max-concurrent", opts[:ws_max_concurrent])
         |> put_option("--v8-flags-unsafe", opts[:v8_flags_unsafe])
         |> put_option("--v8-max-heap-mb", opts[:v8_max_heap_mb])
-        |> put_option("--storage-engine", opts[:storage_engine])
-        |> put_option("--storage-sqlite-path", opts[:storage_sqlite_path])
         |> put_option("--http-cache-dir", opts[:http_cache_dir])
         |> put_option("--cookie", opts[:cookie])
         |> put_option("--cookie-jar", opts[:cookie_jar])
@@ -310,17 +308,53 @@ defmodule SpectreLens.Lightpanda do
           "--insecure-disable-tls-host-verification",
           Keyword.get(opts, :insecure_disable_tls_host_verification, false)
         )
-        |> put_flag("--disable-subframes", Keyword.get(opts, :disable_subframes, false))
-        |> put_flag("--disable-workers", Keyword.get(opts, :disable_workers, false))
-        |> put_flag(
-          "--enable-external-stylesheets",
-          Keyword.get(opts, :enable_external_stylesheets, false)
-        )
 
       ["serve" | managed_args] = args
-      {:ok, ["serve" | extra_args ++ managed_args]}
+      {:ok, ["serve" | extra_args ++ managed_args ++ browser_args]}
     end
   end
+
+  # In 1.1, serve loads no subresources unless explicitly requested.
+  defp versioned_args({:ok, %Version{major: major, minor: minor}}, opts)
+       when {major, minor} >= {1, 1} do
+    case Enum.find([:storage_engine, :storage_sqlite_path], &(not is_nil(opts[&1]))) do
+      nil ->
+        args =
+          []
+          |> put_repeated_option("--block-cidrs", opts[:block_cidrs])
+          |> put_repeated_option("--block-urls", opts[:block_urls])
+          |> put_repeated_option("--log-filter", log_scopes(opts[:log_filter_scopes]))
+          |> put_option("--load-resources", if(opts[:disable_subframes] == false, do: "iframe"))
+          |> put_option("--load-resources", if(opts[:disable_workers] == false, do: "worker"))
+          |> put_option(
+            "--load-resources",
+            if(opts[:enable_external_stylesheets] == true, do: "stylesheet")
+          )
+
+        {:ok, args}
+
+      removed ->
+        {:error, {:unsupported_lightpanda_option, removed}}
+    end
+  end
+
+  defp versioned_args(_legacy, opts) do
+    args =
+      []
+      |> put_option("--block-cidrs", csv(opts[:block_cidrs]))
+      |> put_option("--block-urls", csv(opts[:block_urls]))
+      |> put_option("--log-filter-scopes", csv(opts[:log_filter_scopes]))
+      |> put_option("--storage-engine", opts[:storage_engine])
+      |> put_option("--storage-sqlite-path", opts[:storage_sqlite_path])
+      |> put_flag("--disable-subframes", opts[:disable_subframes])
+      |> put_flag("--disable-workers", opts[:disable_workers])
+      |> put_flag("--enable-external-stylesheets", opts[:enable_external_stylesheets])
+
+    {:ok, args}
+  end
+
+  defp log_scopes(scopes) when is_binary(scopes), do: String.split(scopes, ",", trim: true)
+  defp log_scopes(scopes), do: scopes
 
   @spec run_lightpanda(binary(), [binary()]) :: {:ok, term(), term()} | {:error, term()}
   defp run_lightpanda(binary, args) do
@@ -966,6 +1000,8 @@ defmodule SpectreLens.Lightpanda do
       "--http-timeout",
       "--proxy-bearer-token",
       "--insecure-disable-tls-host-verification",
+      "--load-resources",
+      "--log-filter",
       "--log-filter-scopes",
       "--log-format",
       "--log-level",

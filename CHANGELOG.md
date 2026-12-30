@@ -2,6 +2,16 @@
 
 All notable changes to Spectre Lens are documented in this file.
 
+## Unreleased
+
+- Support Lightpanda 1.1 resource and logging flags while retaining the 1.0
+  launch options. Report removed storage options before starting the process.
+- Return `{:error, {:navigation_failed, reason}}` when CDP reports a failed
+  load, including requests blocked by robots.txt.
+- Resolve backend node references on both browser versions. Text clicks now
+  choose the best matching control or link, with controls winning ties.
+- Require WebSockex 0.5.2 or later in the 0.5 series for Elixir 1.20.
+
 ## 0.2.3
 
 - Validate tab identifiers and optional fields before projecting portable data.

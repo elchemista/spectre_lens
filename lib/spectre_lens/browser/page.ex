@@ -103,8 +103,9 @@ defmodule SpectreLens.Page do
           wait_ref = Connection.register_event_waiter(conn, "Page.loadEventFired", sid)
 
           try do
-            with {:ok, _} <-
+            with {:ok, response} <-
                    Connection.send_command(conn, "Page.navigate", %{url: url}, timeout, sid),
+                 :ok <- navigation_result(response),
                  {:ok, _} <- Connection.await_event(wait_ref, timeout) do
               maybe_wait_for_usable_document(conn, sid, content_wait)
             end
@@ -116,6 +117,12 @@ defmodule SpectreLens.Page do
       span_result(result)
     end)
   end
+
+  # CDP can report a failed load in a successful command response.
+  defp navigation_result(%{"errorText" => reason}) when is_binary(reason) and reason != "",
+    do: {:error, {:navigation_failed, reason}}
+
+  defp navigation_result(_response), do: :ok
 
   @doc "Evaluates JavaScript in the current page."
   @spec evaluate(Tab.t(), binary(), keyword()) :: {:ok, term()} | {:error, term()}
@@ -1058,15 +1065,12 @@ defmodule SpectreLens.Page do
   @spec backend_node_id(Tab.t(), term(), non_neg_integer()) :: {:ok, integer()} | {:error, term()}
   defp backend_node_id(%Tab{} = tab, backend_node_id, timeout)
        when is_integer(backend_node_id) and backend_node_id > 0 do
-    case command(
-           tab,
-           "DOM.pushNodesByBackendIdsToFrontend",
-           %{"backendNodeIds" => [backend_node_id]},
-           timeout: timeout
-         ) do
-      {:ok, %{"nodeIds" => [node_id | _]}} when is_integer(node_id) ->
-        {:ok, node_id}
-
+    # CDP requires a frontend document before it can materialize backend nodes.
+    with {:ok, %{"root" => _}} <- command(tab, "DOM.getDocument", %{depth: 0}, timeout: timeout),
+         {:ok, node_id} when is_integer(node_id) and node_id > 0 <-
+           frontend_node_id(tab, backend_node_id, timeout) do
+      {:ok, node_id}
+    else
       {:ok, _} ->
         {:error, SpectreLens.ElementNotFoundError.new(%{"backendNodeId" => backend_node_id})}
 
@@ -1077,6 +1081,25 @@ defmodule SpectreLens.Page do
 
   defp backend_node_id(_tab, other, _timeout),
     do: {:error, SpectreLens.ElementNotFoundError.new(%{"backendNodeId" => other})}
+
+  defp frontend_node_id(tab, id, timeout) do
+    params = %{"backendNodeIds" => [id]}
+
+    case command(tab, "DOM.pushNodesByBackendIdsToFrontend", params, timeout: timeout) do
+      {:ok, %{"nodeIds" => [node_id | _]}} ->
+        {:ok, node_id}
+
+      # Lightpanda 1.0 reports UnknownMethod for the bulk lookup.
+      {:error, %SpectreLens.CDPError{code: -31_998}} ->
+        with {:ok, %{"node" => %{"nodeId" => node_id}}} <-
+               command(tab, "DOM.describeNode", %{backendNodeId: id}, timeout: timeout) do
+          {:ok, node_id}
+        end
+
+      other ->
+        other
+    end
+  end
 
   @spec link_node_id(Tab.t(), term(), non_neg_integer()) :: {:ok, integer()} | {:error, term()}
   defp link_node_id(%Tab{} = tab, href, timeout) when is_binary(href) do

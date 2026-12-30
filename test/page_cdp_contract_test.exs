@@ -147,6 +147,42 @@ defmodule SpectreLens.PageCDPContractTest do
              CDP.click(tab, %{"backendNodeId" => 0}, [])
   end
 
+  test "backend references require a document and a positive frontend node", %{
+    conn: conn,
+    tab: tab
+  } do
+    push = "DOM.pushNodesByBackendIdsToFrontend"
+    :ok = TestCDP.queue_reply(conn, push, {:ok, %{"nodeIds" => [0]}})
+
+    assert {:error, %SpectreLens.ElementNotFoundError{}} =
+             CDP.click(tab, %{"backendNodeId" => 123}, [])
+
+    assert [%{method: "DOM.getDocument"}, %{method: ^push}] =
+             conn |> TestCDP.commands() |> Enum.take(-2)
+
+    :ok = TestCDP.queue_reply(conn, push, {:error, -31_998, "UnknownMethod"})
+    :ok = TestCDP.queue_reply(conn, "DOM.describeNode", {:ok, %{"node" => %{"nodeId" => 17}}})
+    assert :ok = CDP.click(tab, %{"backendNodeId" => 123}, [])
+    assert_received {:test_cdp_command, "DOM.getBoxModel", %{nodeId: 17}, _}
+
+    :ok = TestCDP.queue_reply(conn, "DOM.getDocument", {:error, -32_000, "no document"})
+
+    assert {:error, %SpectreLens.CDPError{method: "DOM.getDocument"}} =
+             CDP.click(tab, %{"backendDOMNodeId" => 123}, [])
+  end
+
+  test "a navigation failure in the CDP result never becomes a successful blank page", %{
+    conn: conn,
+    tab: tab
+  } do
+    :ok = TestCDP.queue_reply(conn, "Page.navigate", {:ok, %{"errorText" => "RobotsBlocked"}})
+
+    assert {:error, {:navigation_failed, "RobotsBlocked"}} =
+             CDP.navigate(tab, "https://example.com/blocked", wait_for_content?: false)
+
+    assert :ok = CDP.navigate(tab, "https://example.com/allowed", [])
+  end
+
   test "session context creation, capture, and restore stay portable", %{
     conn: conn,
     instance: instance,
